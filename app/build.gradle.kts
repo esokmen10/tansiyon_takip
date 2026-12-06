@@ -11,10 +11,26 @@ android {
         applicationId = "com.efe.tansiyon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "1.0"
+        versionCode = 2
+        versionName = "2.0"
     }
-    buildTypes { release { isMinifyEnabled = false } }
+    // Sabit imza: her GitHub derlemesi aynı anahtarla imzalanır, böylece
+    // yeni APK eskisinin üstüne kurulur ve veriler silinmez.
+    signingConfigs {
+        create("sabit") {
+            storeFile = file("imza.keystore")
+            storePassword = "android"
+            keyAlias = "tansiyon"
+            keyPassword = "android"
+        }
+    }
+    buildTypes {
+        debug { signingConfig = signingConfigs.getByName("sabit") }
+        release {
+            isMinifyEnabled = false
+            signingConfig = signingConfigs.getByName("sabit")
+        }
+    }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
