@@ -25,6 +25,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AccountCircle
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Info
@@ -59,7 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 
-private enum class AyarSayfasi { ANA, GORUNUM, HATIRLATMA, DRIVE, SURUMLER, HAKKINDA }
+private enum class AyarSayfasi { ANA, GORUNUM, HATIRLATMA, DRIVE, GUNCELLEME, SURUMLER, HAKKINDA }
 
 fun surumAdi(c: Context): String =
     try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
@@ -77,6 +78,7 @@ fun AyarEkrani(tema: TemaSecimi, onVeriDegisti: () -> Unit) {
         AyarSayfasi.GORUNUM -> "Görünüm"
         AyarSayfasi.HATIRLATMA -> "Hatırlatmalar ve izinler"
         AyarSayfasi.DRIVE -> "Google Drive"
+        AyarSayfasi.GUNCELLEME -> "Güncellemeler"
         AyarSayfasi.SURUMLER -> "Sürüm notları"
         else -> "Hakkında"
     }
@@ -95,6 +97,7 @@ fun AyarEkrani(tema: TemaSecimi, onVeriDegisti: () -> Unit) {
                 AyarSayfasi.GORUNUM -> GorunumAyarlari(tema)
                 AyarSayfasi.HATIRLATMA -> HatirlatmaAyarlari()
                 AyarSayfasi.DRIVE -> DriveAyarlari(onVeriDegisti)
+                AyarSayfasi.GUNCELLEME -> GuncellemeAyarlari()
                 AyarSayfasi.SURUMLER -> SurumNotlari()
                 else -> Hakkinda()
             }
@@ -116,9 +119,12 @@ private fun AnaAyarlar(tema: TemaSecimi, onAc: (AyarSayfasi) -> Unit) {
             onAc(AyarSayfasi.HATIRLATMA)
         }
         AyarSatiri(
-            Icons.Filled.Refresh, "Google Drive",
+            Icons.Filled.AccountCircle, "Google Drive",
             if (DriveYedek.bagli(ctx)) "Bağlı · ${DriveYedek.klasorYolu(ctx)}" else "Bağlı değil · yedekleme ve geri yükleme"
         ) { onAc(AyarSayfasi.DRIVE) }
+        AyarSatiri(Icons.Filled.Refresh, "Güncellemeler", "Sürüm ${surumAdi(ctx)} · yeni sürümü denetle ve kur") {
+            onAc(AyarSayfasi.GUNCELLEME)
+        }
         AyarSatiri(Icons.Filled.Info, "Sürüm notları", "Sürüm ${surumAdi(ctx)} · yenilikler") { onAc(AyarSayfasi.SURUMLER) }
         AyarSatiri(Icons.Filled.Warning, "Hakkında", "Sağlık Takip nedir, nasıl kullanılır") { onAc(AyarSayfasi.HAKKINDA) }
     }
@@ -290,7 +296,8 @@ private val SURUM_NOTLARI = listOf(
             "Google hesabını bağlayıp Drive'ında yedeğin duracağı klasörü kendin seçiyorsun; istersen oradan yeni klasör de açabiliyorsun.",
             "İlaç, doz, tansiyon ölçümü ekleyip sildiğinde veriler birkaç saniye içinde otomatik olarak Drive'a yedekleniyor. İnternet yoksa bağlantı gelince yedekleniyor.",
             "Uygulamayı silsen ya da telefon değiştirsen bile aynı hesap ve klasörle her şeyi geri yükleyebiliyorsun.",
-            "Uygulama artık her güncellemede aynı imzayla geliyor; yeni sürümleri eskisinin üstüne, verilerin silinmeden kurabiliyorsun."
+            "Uygulama içinden güncelleme: yeni sürüm çıkınca uygulama açılırken haber veriyor; \"Güncelle\"ye dokunman yeterli, bir yerlere girip indirmen gerekmiyor (Ayarlar > Güncellemeler).",
+            "Uygulama artık her güncellemede aynı imzayla geliyor; yeni sürümler eskisinin üstüne, verilerin silinmeden kuruluyor."
         )
     ),
     SurumNotu(

@@ -165,6 +165,8 @@ fun Uygulama(
         IlacHatirlatici.planla(ctx)
     }
 
+    AcilisGuncellemeDenetimi()
+
     val basliklar = listOf("Bugün", "İlaçlarım", "Tansiyon", "Ayarlar")
     val ikonlar = listOf(Icons.Filled.DateRange, Icons.Filled.List, Icons.Filled.Favorite, Icons.Filled.Settings)
 
