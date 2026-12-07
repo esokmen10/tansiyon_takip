@@ -38,6 +38,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -58,6 +59,17 @@ import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
 import java.util.Date
+
+val GUN_KISA = listOf("Pzt", "Sal", "Çar", "Per", "Cum", "Cmt", "Paz")
+val GUN_UZUN = listOf("Pazartesi", "Salı", "Çarşamba", "Perşembe", "Cuma", "Cumartesi", "Pazar")
+
+fun siklikMetni(ilac: Ilac): String {
+    val gunde = if (ilac.saatler.size == 1) "Günde 1 defa" else "Günde ${ilac.saatler.size} defa"
+    if (ilac.herGun) return "Her gün · $gunde"
+    val g = ilac.gunler.sorted()
+    return if (g.size == 1) "Haftada 1 · ${GUN_UZUN[g[0] - 1]}"
+    else "Haftada ${g.size} · " + g.joinToString(", ") { GUN_KISA[it - 1] }
+}
 
 private fun durumMetni(d: Doz, durum: DozDurum): Pair<String, Color> = when (durum) {
     DozDurum.ALINDI -> "Alındı " + SimpleDateFormat("HH:mm", TR).format(Date(d.alinmaZamani!!)) to YESIL
@@ -86,14 +98,16 @@ fun BugunEkrani(
             verticalArrangement = Arrangement.Center,
             horizontalAlignment = Alignment.CenterHorizontally
         ) {
+            val aktifVar = ilaclar.any { it.bitis == null }
             Text("Bugün için ilaç yok", style = MaterialTheme.typography.titleLarge)
             Spacer(Modifier.height(8.dp))
             Text(
-                "İlaçlarını ekle; saati gelince bildirim gelsin, burada da hangilerini aldığını gör.",
+                if (aktifVar) "Bugün içilecek ilacın yok. Haftalık ilaçların kendi günlerinde burada görünür."
+                else "İlaçlarını ekle; saati gelince bildirim gelsin, burada da hangilerini aldığını gör.",
                 textAlign = TextAlign.Center
             )
             Spacer(Modifier.height(16.dp))
-            Button(onClick = onIlacEkle) { Text("İlaç ekle") }
+            if (!aktifVar) Button(onClick = onIlacEkle) { Text("İlaç ekle") }
         }
         return
     }
@@ -332,6 +346,7 @@ fun IlaclarEkrani(
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(ilac.ad, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Bold)
+                        Text(siklikMetni(ilac), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold)
                         Text(
                             "${ilac.adet} adet · ${ilac.saatler.joinToString(", ") { dkMetin(it) }}",
                             style = MaterialTheme.typography.bodyMedium
@@ -371,15 +386,19 @@ fun IlaclarEkrani(
 fun IlacDialog(
     ilac: Ilac?,
     onKapat: () -> Unit,
-    onKaydet: (String, String, List<Int>, String) -> Unit
+    onKaydet: (String, String, List<Int>, String, Set<Int>) -> Unit
 ) {
     val ctx = LocalContext.current
     var ad by remember { mutableStateOf(ilac?.ad ?: "") }
     var adet by remember { mutableStateOf(ilac?.adet ?: "1") }
     var aciklama by remember { mutableStateOf(ilac?.aciklama ?: "") }
     val saatler = remember { mutableStateListOf<Int>().apply { addAll(ilac?.saatler ?: emptyList()) } }
+    var herGun by remember { mutableStateOf(ilac?.herGun ?: true) }
+    val gunler = remember {
+        mutableStateListOf<Int>().apply { if (ilac != null && !ilac.herGun) addAll(ilac.gunler) }
+    }
 
-    val gecerli = ad.isNotBlank() && adet.isNotBlank() && saatler.isNotEmpty()
+    val gecerli = ad.isNotBlank() && adet.isNotBlank() && saatler.isNotEmpty() && (herGun || gunler.isNotEmpty())
 
     AlertDialog(
         onDismissRequest = onKapat,
@@ -401,9 +420,55 @@ fun IlacDialog(
                     placeholder = { Text("örn. 1 veya 1/2") },
                     singleLine = true
                 )
-                Text("Saatler", style = MaterialTheme.typography.titleSmall)
+                Text("Ne sıklıkla?", style = MaterialTheme.typography.titleSmall)
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { herGun = true }) {
+                    RadioButton(selected = herGun, onClick = { herGun = true })
+                    Text("Her gün")
+                }
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.clickable { herGun = false }) {
+                    RadioButton(selected = !herGun, onClick = { herGun = false })
+                    Text("Haftanın belirli günleri")
+                }
+                if (!herGun) {
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        (1..7).forEach { g ->
+                            val secili = g in gunler
+                            Box(
+                                Modifier.size(36.dp)
+                                    .then(
+                                        if (secili) Modifier.background(MaterialTheme.colorScheme.primary, CircleShape)
+                                        else Modifier.border(1.dp, GRI, CircleShape)
+                                    )
+                                    .clickable { if (secili) gunler.remove(g) else gunler.add(g) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    GUN_KISA[g - 1],
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (secili) MaterialTheme.colorScheme.onPrimary else MaterialTheme.colorScheme.onSurface
+                                )
+                            }
+                        }
+                    }
+                    Text(
+                        when (gunler.size) {
+                            0 -> "Hangi gün(ler) içileceğini seç. Haftada 1 için tek gün seç."
+                            1 -> "Haftada 1 defa: her ${GUN_UZUN[gunler.first() - 1]}"
+                            else -> "Haftada ${gunler.size} gün: " + gunler.sorted().joinToString(", ") { GUN_KISA[it - 1] }
+                        },
+                        style = MaterialTheme.typography.bodySmall, color = GRI
+                    )
+                }
+                HorizontalDivider()
+                Text(
+                    if (saatler.isEmpty()) "Saatler" else "Saatler · o gün ${saatler.size} defa",
+                    style = MaterialTheme.typography.titleSmall
+                )
                 if (saatler.isEmpty()) {
-                    Text("En az bir saat ekle.", style = MaterialTheme.typography.bodySmall, color = GRI)
+                    Text(
+                        "En az bir saat ekle. Günde 2 defa içilecekse 2 saat ekle (örn. 09:00 ve 21:00).",
+                        style = MaterialTheme.typography.bodySmall, color = GRI
+                    )
                 }
                 saatler.sorted().forEach { dk ->
                     Row(verticalAlignment = Alignment.CenterVertically) {
@@ -436,7 +501,10 @@ fun IlacDialog(
         },
         confirmButton = {
             TextButton(
-                onClick = { onKaydet(ad.trim(), adet.trim(), saatler.toList(), aciklama.trim()) },
+                onClick = {
+                    onKaydet(ad.trim(), adet.trim(), saatler.toList(), aciklama.trim(),
+                        if (herGun) emptySet() else gunler.toSet())
+                },
                 enabled = gecerli
             ) { Text("Kaydet") }
         },

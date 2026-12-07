@@ -65,7 +65,7 @@ object IlacHatirlatici {
         c.getSystemService(AlarmManager::class.java).cancel(anaPending(c))
         val ilaclar = Db(c).ilaclar()
         val simdi = LocalDateTime.now()
-        for (gun in 0L..1L) {
+        for (gun in 0L..7L) {  // haftalık ilaçlar için bir hafta ileriye bak
             val tarih = LocalDate.now().plusDays(gun)
             val ts = tarih.toString()
             val dakikalar = ilaclar.filter { it.gununde(ts) }.flatMap { it.saatler }.distinct().sorted()

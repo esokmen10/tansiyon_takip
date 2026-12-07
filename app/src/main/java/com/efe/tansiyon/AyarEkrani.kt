@@ -291,6 +291,14 @@ private data class SurumNotu(val surum: String, val tarih: String, val baslik: S
 
 private val SURUM_NOTLARI = listOf(
     SurumNotu(
+        "2.2", "Aralık 2026", "Haftalık ilaçlar",
+        listOf(
+            "İlaç eklerken sıklık seçebiliyorsun: \"Her gün\" ya da \"Haftanın belirli günleri\". Haftada 1 içilen ilaç için tek gün seçmen yeterli (örn. her Pazar).",
+            "Günde kaç defa içileceği eklediğin saat sayısıyla belirleniyor; listede \"Her gün · Günde 2 defa\" ya da \"Haftada 1 · Pazar\" diye görünüyor.",
+            "Haftalık ilaçlar sadece kendi günlerinde bildirim gönderiyor, Bugün ekranında ve haftalık özette yalnızca o gün sayılıyor."
+        )
+    ),
+    SurumNotu(
         "2.1", "Aralık 2026", "Google Drive yedekleme",
         listOf(
             "Google hesabını bağlayıp Drive'ında yedeğin duracağı klasörü kendin seçiyorsun; istersen oradan yeni klasör de açabiliyorsun.",

@@ -28,9 +28,17 @@ data class Ilac(
     val saatler: List<Int>,
     val baslangic: String,
     val bitis: String?,
-    val aciklama: String
+    val aciklama: String,
+    /** Haftanın günleri (1 = Pazartesi … 7 = Pazar). Boşsa her gün. */
+    val gunler: Set<Int> = emptySet()
 ) {
-    fun gununde(tarih: String) = baslangic <= tarih && (bitis == null || tarih < bitis)
+    val herGun get() = gunler.isEmpty() || gunler.size == 7
+
+    fun gununde(tarih: String): Boolean {
+        if (baslangic > tarih || (bitis != null && tarih >= bitis)) return false
+        if (herGun) return true
+        return LocalDate.parse(tarih).dayOfWeek.value in gunler
+    }
 }
 
 data class DozKaydi(
@@ -41,7 +49,7 @@ data class DozKaydi(
 )
 
 class Db(context: Context) :
-    SQLiteOpenHelper(context.applicationContext, "tansiyon.db", null, 2) {
+    SQLiteOpenHelper(context.applicationContext, "tansiyon.db", null, 3) {
 
     private val uygulama = context.applicationContext
 
@@ -63,6 +71,7 @@ class Db(context: Context) :
 
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) ilacTablolari(db)
+        else if (oldVersion < 3) db.execSQL("ALTER TABLE ilac ADD COLUMN gunler TEXT NOT NULL DEFAULT ''")
     }
 
     private fun ilacTablolari(db: SQLiteDatabase) {
@@ -74,7 +83,8 @@ class Db(context: Context) :
                 "saatler TEXT NOT NULL, " +
                 "baslangic TEXT NOT NULL, " +
                 "bitis TEXT, " +
-                "aciklama TEXT NOT NULL DEFAULT '')"
+                "aciklama TEXT NOT NULL DEFAULT '', " +
+                "gunler TEXT NOT NULL DEFAULT '')"
         )
         db.execSQL(
             "CREATE TABLE doz (" +
@@ -132,7 +142,7 @@ class Db(context: Context) :
     fun ilaclar(): List<Ilac> {
         val liste = mutableListOf<Ilac>()
         readableDatabase.rawQuery(
-            "SELECT id, ad, adet, saatler, baslangic, bitis, aciklama FROM ilac ORDER BY ad COLLATE NOCASE",
+            "SELECT id, ad, adet, saatler, baslangic, bitis, aciklama, gunler FROM ilac ORDER BY ad COLLATE NOCASE",
             null
         ).use { c ->
             while (c.moveToNext()) {
@@ -143,15 +153,20 @@ class Db(context: Context) :
                     saatler = c.getString(3).split(',').mapNotNull { it.trim().toIntOrNull() }.distinct().sorted(),
                     baslangic = c.getString(4),
                     bitis = if (c.isNull(5)) null else c.getString(5),
-                    aciklama = c.getString(6) ?: ""
+                    aciklama = c.getString(6) ?: "",
+                    gunler = gunlerOku(c.getString(7))
                 )
             }
         }
         return liste
     }
 
-    fun ilacKaydet(id: Long?, ad: String, adet: String, saatler: List<Int>, aciklama: String) {
+    private fun gunlerOku(s: String?): Set<Int> =
+        s.orEmpty().split(',').mapNotNull { it.trim().toIntOrNull() }.filter { it in 1..7 }.toSet()
+
+    fun ilacKaydet(id: Long?, ad: String, adet: String, saatler: List<Int>, aciklama: String, gunler: Set<Int>) {
         val v = ContentValues().apply {
+            put("gunler", if (gunler.size == 7) "" else gunler.sorted().joinToString(","))
             put("ad", ad)
             put("adet", adet)
             put("saatler", saatler.distinct().sorted().joinToString(","))
@@ -234,7 +249,8 @@ class Db(context: Context) :
                     .put("id", it.id).put("ad", it.ad).put("adet", it.adet)
                     .put("saatler", it.saatler.joinToString(","))
                     .put("baslangic", it.baslangic).put("bitis", it.bitis ?: JSONObject.NULL)
-                    .put("aciklama", it.aciklama))
+                    .put("aciklama", it.aciklama)
+                    .put("gunler", it.gunler.sorted().joinToString(",")))
             }
         })
         j.put("dozlar", JSONArray().apply {
@@ -278,6 +294,7 @@ class Db(context: Context) :
                         put("saatler", o.getString("saatler")); put("baslangic", o.getString("baslangic"))
                         if (o.isNull("bitis")) putNull("bitis") else put("bitis", o.getString("bitis"))
                         put("aciklama", o.optString("aciklama", ""))
+                        put("gunler", o.optString("gunler", ""))
                     })
                 }
             }

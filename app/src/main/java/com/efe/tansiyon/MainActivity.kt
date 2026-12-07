@@ -245,8 +245,8 @@ fun Uygulama(
             IlacDialog(
                 ilac = duzenlenen,
                 onKapat = { ilacDialogu = false }
-            ) { ad, adet, saatler, aciklama ->
-                db.ilacKaydet(duzenlenen?.id, ad, adet, saatler, aciklama)
+            ) { ad, adet, saatler, aciklama, gunler ->
+                db.ilacKaydet(duzenlenen?.id, ad, adet, saatler, aciklama, gunler)
                 ilacDialogu = false
                 ilacDegisti()
             }
