@@ -227,7 +227,7 @@ fun Uygulama(
                     onSil = { db.ilacSil(it); ilacDegisti() }
                 )
                 2 -> TansiyonEkrani(olcumler, onSil = { db.sil(it.id); surum++ })
-                else -> AyarEkrani(tema)
+                else -> AyarEkrani(tema, onVeriDegisti = { surum++; IlacHatirlatici.planla(ctx) })
             }
         }
 

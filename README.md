@@ -20,10 +20,15 @@
 ## Ayarlar
 - Gündüz / gece / sistem teması, 6 renk teması (+ Android 12+ duvar kâğıdı renkleri)
 - Hatırlatmalar ve izinler, pil optimizasyonu kısayolu
-- Google Drive yedekleme (2.1'de açılacak)
+- Google Drive yedekleme: hesabı bağla, Drive'da klasörü kendin seç, her değişiklikte otomatik yedek, tek dokunuşla geri yükleme
 - Sürüm notları ve Hakkında
 
 Telefon yeniden başlasa da tüm hatırlatmalar kendiliğinden yeniden kurulur.
 
 ## Derleme
 Her push'ta GitHub Actions debug APK üretir (Actions → son çalıştırma → `TansiyonTakip-apk`).
+
+## Google Drive kurulumu (bir kez yapıldı)
+- Google Cloud projesi: `saglik-takip-517015` — Drive API açık, OAuth izin ekranı (Test modu, test kullanıcısı ekli)
+- Android OAuth istemcisi: paket `com.efe.tansiyon`, SHA-1 `D1:05:0B:A2:34:66:A1:DC:88:0F:54:35:27:96:94:5C:BF:AA:44:3E`
+- APK her derlemede repodaki `app/debug.keystore` ile imzalanır (SHA-1 bu anahtara aittir; anahtar değişirse Drive girişi çalışmaz)

@@ -65,7 +65,7 @@ fun surumAdi(c: Context): String =
     try { c.packageManager.getPackageInfo(c.packageName, 0).versionName ?: "?" } catch (e: Exception) { "?" }
 
 @Composable
-fun AyarEkrani(tema: TemaSecimi) {
+fun AyarEkrani(tema: TemaSecimi, onVeriDegisti: () -> Unit) {
     var sayfa by rememberSaveable { mutableStateOf(AyarSayfasi.ANA) }
     BackHandler(enabled = sayfa != AyarSayfasi.ANA) { sayfa = AyarSayfasi.ANA }
 
@@ -94,7 +94,7 @@ fun AyarEkrani(tema: TemaSecimi) {
             when (sayfa) {
                 AyarSayfasi.GORUNUM -> GorunumAyarlari(tema)
                 AyarSayfasi.HATIRLATMA -> HatirlatmaAyarlari()
-                AyarSayfasi.DRIVE -> DriveAyarlari()
+                AyarSayfasi.DRIVE -> DriveAyarlari(onVeriDegisti)
                 AyarSayfasi.SURUMLER -> SurumNotlari()
                 else -> Hakkinda()
             }
@@ -115,7 +115,10 @@ private fun AnaAyarlar(tema: TemaSecimi, onAc: (AyarSayfasi) -> Unit) {
         AyarSatiri(Icons.Filled.Notifications, "Hatırlatmalar ve izinler", "Tansiyon hatırlatmaları, bildirim izinleri") {
             onAc(AyarSayfasi.HATIRLATMA)
         }
-        AyarSatiri(Icons.Filled.Refresh, "Google Drive", "Yedekleme ve geri yükleme") { onAc(AyarSayfasi.DRIVE) }
+        AyarSatiri(
+            Icons.Filled.Refresh, "Google Drive",
+            if (DriveYedek.bagli(ctx)) "Bağlı · ${DriveYedek.klasorYolu(ctx)}" else "Bağlı değil · yedekleme ve geri yükleme"
+        ) { onAc(AyarSayfasi.DRIVE) }
         AyarSatiri(Icons.Filled.Info, "Sürüm notları", "Sürüm ${surumAdi(ctx)} · yenilikler") { onAc(AyarSayfasi.SURUMLER) }
         AyarSatiri(Icons.Filled.Warning, "Hakkında", "Sağlık Takip nedir, nasıl kullanılır") { onAc(AyarSayfasi.HAKKINDA) }
     }
@@ -276,49 +279,20 @@ private fun HatirlatmaAyarlari() {
     }) { Text("Pil optimizasyonu ayarları") }
 }
 
-// ---------- Google Drive ----------
-
-@Composable
-private fun DriveAyarlari() {
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(12.dp).background(GRI, CircleShape))
-                Spacer(Modifier.width(8.dp))
-                Text("Bağlı değil", style = MaterialTheme.typography.titleMedium)
-            }
-            Text("Hesap: –")
-            Text("Yedek klasörü: seçilmedi")
-            Text("Son yedek: –")
-        }
-    }
-    Button(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-        Text("Google hesabını bağla")
-    }
-    OutlinedButton(onClick = {}, enabled = false, modifier = Modifier.fillMaxWidth()) {
-        Text("Drive'da yedek klasörünü seç")
-    }
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text("Nasıl çalışacak?", fontWeight = FontWeight.SemiBold)
-            Text("• Google hesabınla giriş yapıp Drive'ında yedeğin duracağı klasörü kendin seçeceksin.")
-            Text("• İlaçların, aldığın dozlar ve tansiyon ölçümlerin bu klasöre otomatik yedeklenecek.")
-            Text("• Uygulamayı silsen ya da telefon değiştirsen bile aynı hesapla giriş yapınca her şey geri gelecek.")
-            Text("• Veriler yalnızca senin Drive'ında durur; başka hiçbir sunucuya gönderilmez.")
-            Spacer(Modifier.height(4.dp))
-            Text(
-                "Bu bölüm bir sonraki güncellemede (2.1) açılacak.",
-                color = TURUNCU, fontWeight = FontWeight.SemiBold
-            )
-        }
-    }
-}
-
 // ---------- Sürüm notları ----------
 
 private data class SurumNotu(val surum: String, val tarih: String, val baslik: String, val maddeler: List<String>)
 
 private val SURUM_NOTLARI = listOf(
+    SurumNotu(
+        "2.1", "Aralık 2026", "Google Drive yedekleme",
+        listOf(
+            "Google hesabını bağlayıp Drive'ında yedeğin duracağı klasörü kendin seçiyorsun; istersen oradan yeni klasör de açabiliyorsun.",
+            "İlaç, doz, tansiyon ölçümü ekleyip sildiğinde veriler birkaç saniye içinde otomatik olarak Drive'a yedekleniyor. İnternet yoksa bağlantı gelince yedekleniyor.",
+            "Uygulamayı silsen ya da telefon değiştirsen bile aynı hesap ve klasörle her şeyi geri yükleyebiliyorsun.",
+            "Uygulama artık her güncellemede aynı imzayla geliyor; yeni sürümleri eskisinin üstüne, verilerin silinmeden kurabiliyorsun."
+        )
+    ),
     SurumNotu(
         "2.0", "Aralık 2026", "Tansiyon Takip artık Sağlık Takip",
         listOf(
