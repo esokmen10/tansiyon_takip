@@ -1,5 +1,7 @@
 name: APK oluştur
 on: [push, workflow_dispatch]
+permissions:
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -17,3 +19,24 @@ jobs:
         with:
           name: TansiyonTakip-apk
           path: app/build/outputs/apk/debug/app-debug.apk
+
+      # Ana dala gelen her yeni sürüm (versionCode) GitHub Release olarak yayımlanır;
+      # uygulama içi güncelleme buradan indirir.
+      - name: Release yayımla
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          KOD=$(grep -oP 'versionCode = \K[0-9]+' app/build.gradle.kts)
+          AD=$(grep -oP 'versionName = "\K[^"]+' app/build.gradle.kts)
+          cp app/build/outputs/apk/debug/app-debug.apk "SaglikTakip-$AD.apk"
+          # Sabit adlı kopya: .../releases/latest/download/SaglikTakip.apk linki hep son sürümü indirir
+          cp app/build/outputs/apk/debug/app-debug.apk SaglikTakip.apk
+          if gh release view "v$KOD" >/dev/null 2>&1; then
+            echo "v$KOD zaten yayımlanmış, APK güncelleniyor"
+            gh release upload "v$KOD" SaglikTakip.apk "SaglikTakip-$AD.apk" --clobber
+          else
+            NOTLAR="surum_notlari/$KOD.md"
+            [ -f "$NOTLAR" ] || { echo "Hata düzeltmeleri ve iyileştirmeler." > /tmp/notlar.md; NOTLAR=/tmp/notlar.md; }
+            gh release create "v$KOD" SaglikTakip.apk "SaglikTakip-$AD.apk" --title "Sağlık Takip $AD" --notes-file "$NOTLAR" --latest
+          fi

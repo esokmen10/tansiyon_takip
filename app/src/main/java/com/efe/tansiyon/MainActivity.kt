@@ -1,469 +1,255 @@
 package com.efe.tansiyon
 
 import android.Manifest
-import android.app.TimePickerDialog
-import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.net.Uri
+import android.graphics.Color as AColor
 import android.os.Build
 import android.os.Bundle
-import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.DateRange
 import androidx.compose.material.icons.filled.Favorite
 import androidx.compose.material.icons.filled.List
-import androidx.compose.material.icons.filled.Notifications
+import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Share
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
-import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableIntState
 import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.PathEffect
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
-import java.text.SimpleDateFormat
-import java.util.Calendar
-import java.util.Date
+import kotlinx.coroutines.delay
+import java.time.LocalDateTime
 import java.util.Locale
-import kotlin.math.roundToInt
 
-private val KIRMIZI = Color(0xFFC62828)
-private val MAVI = Color(0xFF1565C0)
-private val TR = Locale.forLanguageTag("tr")
+val KIRMIZI = Color(0xFFC62828)
+val MAVI = Color(0xFF1565C0)
+val YESIL = Color(0xFF2E7D32)
+val TURUNCU = Color(0xFFEF6C00)
+val GRI = Color(0xFF808080)
+val TR: Locale = Locale.forLanguageTag("tr")
 
 class MainActivity : ComponentActivity() {
-    private val dialogAcik = mutableStateOf(false)
+    private val olcumDialogu = mutableStateOf(false)
+    private val sekme = mutableIntStateOf(0)
+    private val yenile = mutableIntStateOf(0)
     private val izinIstek =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Hatirlatici.kanalOlustur(this)
+        IlacHatirlatici.kanalOlustur(this)
         Hatirlatici.hepsiniPlanla(this)
+        IlacHatirlatici.planla(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
             PackageManager.PERMISSION_GRANTED
         ) {
             izinIstek.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
-        if (intent?.getBooleanExtra("yeniKayit", false) == true) dialogAcik.value = true
+        isle(intent)
         val db = Db(this)
-        setContent { Uygulama(db, dialogAcik) }
+        setContent {
+            val ctx = LocalContext.current
+            var temaModu by remember { mutableIntStateOf(TemaAyar.mod(ctx)) }
+            var temaRengi by remember { mutableIntStateOf(TemaAyar.renk(ctx)) }
+            val koyu = when (temaModu) {
+                TemaAyar.GUNDUZ -> false
+                TemaAyar.GECE -> true
+                else -> isSystemInDarkTheme()
+            }
+            DisposableEffect(koyu) {
+                enableEdgeToEdge(
+                    statusBarStyle = SystemBarStyle.auto(AColor.TRANSPARENT, AColor.TRANSPARENT) { koyu },
+                    navigationBarStyle = SystemBarStyle.auto(AColor.TRANSPARENT, AColor.TRANSPARENT) { koyu }
+                )
+                onDispose { }
+            }
+            SaglikTemasi(koyu, temaRengi) {
+                Uygulama(
+                    db, sekme, olcumDialogu, yenile,
+                    tema = TemaSecimi(temaModu, temaRengi,
+                        onMod = { temaModu = it; TemaAyar.modKaydet(ctx, it) },
+                        onRenk = { temaRengi = it; TemaAyar.renkKaydet(ctx, it) })
+                )
+            }
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        yenile.intValue++
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        if (intent.getBooleanExtra("yeniKayit", false)) dialogAcik.value = true
+        isle(intent)
     }
-}
 
-// ---------- Yardımcılar ----------
-
-data class Kategori(val ad: String, val renk: Color)
-
-fun kategori(b: Int, k: Int): Kategori = when {
-    b >= 180 || k >= 120 -> Kategori("Çok yüksek – doktoruna danış", Color(0xFF7B1FA2))
-    b >= 140 || k >= 90 -> Kategori("Yüksek (Evre 2)", KIRMIZI)
-    b >= 130 || k >= 80 -> Kategori("Yüksek (Evre 1)", Color(0xFFEF6C00))
-    b >= 120 -> Kategori("Yükselmiş", Color(0xFFF9A825))
-    b < 90 || k < 60 -> Kategori("Düşük", MAVI)
-    else -> Kategori("Normal", Color(0xFF2E7D32))
-}
-
-fun saat(t: Long): Int = Calendar.getInstance().apply { timeInMillis = t }.get(Calendar.HOUR_OF_DAY)
-
-fun sabahMi(t: Long) = saat(t) < 14
-
-fun paylas(ctx: Context, liste: List<Olcum>) {
-    val f = SimpleDateFormat("dd.MM.yyyy HH:mm", TR)
-    val metin = buildString {
-        appendLine("Tarih;Büyük;Küçük;Nabız;Not")
-        liste.sortedBy { it.zaman }.forEach {
-            appendLine("${f.format(Date(it.zaman))};${it.buyuk};${it.kucuk};${it.nabiz ?: ""};${it.aciklama}")
+    private fun isle(i: Intent?) {
+        if (i == null) return
+        if (i.getBooleanExtra("yeniKayit", false)) {
+            sekme.intValue = 2
+            olcumDialogu.value = true
         }
+        if (i.getStringExtra("sekme") == "bugun") sekme.intValue = 0
     }
-    val i = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_SUBJECT, "Tansiyon ölçümlerim")
-        putExtra(Intent.EXTRA_TEXT, metin)
-    }
-    ctx.startActivity(Intent.createChooser(i, "Ölçümleri paylaş"))
 }
 
-// ---------- Ana ekran ----------
+data class TemaSecimi(
+    val mod: Int,
+    val renk: Int,
+    val onMod: (Int) -> Unit,
+    val onRenk: (Int) -> Unit
+)
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun Uygulama(db: Db, dialogAcik: MutableState<Boolean>) {
+fun Uygulama(
+    db: Db,
+    sekme: MutableIntState,
+    olcumDialogu: MutableState<Boolean>,
+    yenile: MutableIntState,
+    tema: TemaSecimi
+) {
     val ctx = LocalContext.current
-    var olcumler by remember { mutableStateOf(db.hepsi()) }
-    var sekme by remember { mutableIntStateOf(0) }
-    val sekmeler = listOf("Kayıtlar", "Grafik", "Hatırlatma")
-    val ikonlar = listOf(Icons.Filled.List, Icons.Filled.Favorite, Icons.Filled.Notifications)
+    var surum by remember { mutableIntStateOf(0) }
+    var simdi by remember { mutableStateOf(LocalDateTime.now()) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(30_000)
+            simdi = LocalDateTime.now()
+        }
+    }
+    LaunchedEffect(yenile.intValue) { simdi = LocalDateTime.now() }
 
-    MaterialTheme(colorScheme = lightColorScheme(primary = KIRMIZI)) {
-        Scaffold(
-            topBar = {
-                TopAppBar(
-                    title = { Text("Tansiyon Takip") },
-                    actions = {
+    val bugun = simdi.toLocalDate()
+    val olcumler = remember(surum, yenile.intValue) { db.hepsi() }
+    val ilaclar = remember(surum, yenile.intValue) { db.ilaclar() }
+    val dozlar = remember(surum, yenile.intValue, bugun) {
+        db.dozlar(bugun.minusDays(13).toString(), bugun.toString())
+    }
+
+    var ilacDialogu by remember { mutableStateOf(false) }
+    var duzenlenen by remember { mutableStateOf<Ilac?>(null) }
+
+    fun ilacDegisti() {
+        surum++
+        IlacHatirlatici.planla(ctx)
+    }
+
+    AcilisGuncellemeDenetimi()
+
+    val basliklar = listOf("Bugün", "İlaçlarım", "Tansiyon", "Ayarlar")
+    val ikonlar = listOf(Icons.Filled.DateRange, Icons.Filled.List, Icons.Filled.Favorite, Icons.Filled.Settings)
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(basliklar[sekme.intValue]) },
+                actions = {
+                    if (sekme.intValue == 2) {
                         IconButton(onClick = { paylas(ctx, olcumler) }) {
                             Icon(Icons.Filled.Share, contentDescription = "Paylaş")
                         }
                     }
-                )
-            },
-            bottomBar = {
-                NavigationBar {
-                    sekmeler.forEachIndexed { i, ad ->
-                        NavigationBarItem(
-                            selected = sekme == i,
-                            onClick = { sekme = i },
-                            icon = { Icon(ikonlar[i], contentDescription = null) },
-                            label = { Text(ad) }
-                        )
-                    }
                 }
-            },
-            floatingActionButton = {
-                if (sekme == 0) {
-                    FloatingActionButton(onClick = { dialogAcik.value = true }) {
-                        Icon(Icons.Filled.Add, contentDescription = "Ölçüm ekle")
-                    }
-                }
-            }
-        ) { pad ->
-            Box(Modifier.padding(pad)) {
-                when (sekme) {
-                    0 -> KayitListesi(olcumler) { db.sil(it.id); olcumler = db.hepsi() }
-                    1 -> GrafikEkrani(olcumler)
-                    else -> AyarEkrani()
-                }
-            }
-        }
-
-        if (dialogAcik.value) {
-            EkleDialog(onKapat = { dialogAcik.value = false }) { b, k, n, a ->
-                db.ekle(System.currentTimeMillis(), b, k, n, a)
-                olcumler = db.hepsi()
-                dialogAcik.value = false
-            }
-        }
-    }
-}
-
-// ---------- Kayıt ekleme ----------
-
-@Composable
-fun EkleDialog(onKapat: () -> Unit, onKaydet: (Int, Int, Int?, String) -> Unit) {
-    var b by remember { mutableStateOf("") }
-    var k by remember { mutableStateOf("") }
-    var n by remember { mutableStateOf("") }
-    var a by remember { mutableStateOf("") }
-
-    val bi = b.toIntOrNull()
-    val ki = k.toIntOrNull()
-    val ni = n.toIntOrNull()
-    val gecerli = bi != null && ki != null &&
-        bi in 60..260 && ki in 30..160 && bi > ki &&
-        (n.isBlank() || (ni != null && ni in 30..220))
-    val sayiKlavye = KeyboardOptions(keyboardType = KeyboardType.Number)
-
-    AlertDialog(
-        onDismissRequest = onKapat,
-        title = { Text(if (sabahMi(System.currentTimeMillis())) "Sabah ölçümü" else "Akşam ölçümü") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedTextField(
-                    value = b, onValueChange = { b = it.filter(Char::isDigit).take(3) },
-                    label = { Text("Büyük tansiyon (mmHg)") },
-                    placeholder = { Text("örn. 130") },
-                    keyboardOptions = sayiKlavye, singleLine = true
-                )
-                OutlinedTextField(
-                    value = k, onValueChange = { k = it.filter(Char::isDigit).take(3) },
-                    label = { Text("Küçük tansiyon (mmHg)") },
-                    placeholder = { Text("örn. 80") },
-                    keyboardOptions = sayiKlavye, singleLine = true
-                )
-                OutlinedTextField(
-                    value = n, onValueChange = { n = it.filter(Char::isDigit).take(3) },
-                    label = { Text("Nabız (isteğe bağlı)") },
-                    keyboardOptions = sayiKlavye, singleLine = true
-                )
-                OutlinedTextField(
-                    value = a, onValueChange = { a = it.take(100) },
-                    label = { Text("Not (isteğe bağlı)") },
-                    singleLine = true
-                )
-                if (bi != null && bi in 5..29) {
-                    Text(
-                        "Değeri mmHg olarak gir: 13 değil 130.",
-                        color = KIRMIZI, style = MaterialTheme.typography.bodySmall
+            )
+        },
+        bottomBar = {
+            NavigationBar {
+                basliklar.forEachIndexed { i, ad ->
+                    NavigationBarItem(
+                        selected = sekme.intValue == i,
+                        onClick = { sekme.intValue = i },
+                        icon = { Icon(ikonlar[i], contentDescription = null) },
+                        label = { Text(ad) }
                     )
                 }
             }
         },
-        confirmButton = {
-            TextButton(onClick = { onKaydet(bi!!, ki!!, ni, a.trim()) }, enabled = gecerli) {
-                Text("Kaydet")
-            }
-        },
-        dismissButton = { TextButton(onClick = onKapat) { Text("Vazgeç") } }
-    )
-}
-
-// ---------- Kayıt listesi ----------
-
-@Composable
-fun OzetKarti(liste: List<Olcum>) {
-    val sinir = System.currentTimeMillis() - 7L * 24 * 3600 * 1000
-    val son7 = liste.filter { it.zaman >= sinir }
-    fun ort(l: List<Olcum>) =
-        if (l.isEmpty()) "–"
-        else "${l.map { it.buyuk }.average().roundToInt()}/${l.map { it.kucuk }.average().roundToInt()}"
-    val sabah = son7.filter { sabahMi(it.zaman) }
-    val aksam = son7.filter { !sabahMi(it.zaman) }
-
-    Card(Modifier.fillMaxWidth()) {
-        Column(Modifier.padding(16.dp)) {
-            Text("Son 7 gün ortalaması", style = MaterialTheme.typography.titleMedium)
-            Spacer(Modifier.height(8.dp))
-            Row {
-                Column(Modifier.weight(1f)) {
-                    Text("Sabah", style = MaterialTheme.typography.bodyMedium)
-                    Text(ort(sabah), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+        floatingActionButton = {
+            when (sekme.intValue) {
+                1 -> FloatingActionButton(onClick = { duzenlenen = null; ilacDialogu = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "İlaç ekle")
                 }
-                Column(Modifier.weight(1f)) {
-                    Text("Akşam", style = MaterialTheme.typography.bodyMedium)
-                    Text(ort(aksam), style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Bold)
+                2 -> FloatingActionButton(onClick = { olcumDialogu.value = true }) {
+                    Icon(Icons.Filled.Add, contentDescription = "Ölçüm ekle")
                 }
             }
-            Text("${son7.size} ölçüm", style = MaterialTheme.typography.bodySmall)
         }
-    }
-}
-
-@Composable
-fun KayitListesi(liste: List<Olcum>, onSil: (Olcum) -> Unit) {
-    var silinecek by remember { mutableStateOf<Olcum?>(null) }
-    val f = remember { SimpleDateFormat("d MMMM yyyy EEEE, HH:mm", TR) }
-
-    LazyColumn(
-        contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
-    ) {
-        item { OzetKarti(liste) }
-        if (liste.isEmpty()) {
-            item {
-                Text(
-                    "Henüz ölçüm yok. Sağ alttaki + ile ilk ölçümünü ekle.",
-                    Modifier.padding(top = 24.dp)
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when (sekme.intValue) {
+                0 -> BugunEkrani(
+                    ilaclar, dozlar, simdi,
+                    onDegistir = { d ->
+                        val ts = d.tarih.toString()
+                        if (d.alindi) db.dozGeriAl(d.ilac.id, ts, d.dakika)
+                        else db.dozAlindi(d.ilac.id, ts, d.dakika)
+                        IlacHatirlatici.slotTamamsaBildirimiKaldir(ctx, ts, d.dakika)
+                        surum++
+                    },
+                    onSlotAlindi = { dk ->
+                        IlacHatirlatici.slotuAlindiIsaretle(ctx, bugun.toString(), dk)
+                        surum++
+                    },
+                    onIlacEkle = { sekme.intValue = 1; duzenlenen = null; ilacDialogu = true }
                 )
-            }
-        }
-        items(liste, key = { it.id }) { o ->
-            val kat = kategori(o.buyuk, o.kucuk)
-            Card(Modifier.fillMaxWidth()) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Box(Modifier.size(14.dp).background(kat.renk, CircleShape))
-                    Spacer(Modifier.width(12.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(
-                            "${o.buyuk}/${o.kucuk}" + (o.nabiz?.let { "   ♥ $it" } ?: ""),
-                            style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.Bold
-                        )
-                        Text(kat.ad, color = kat.renk, style = MaterialTheme.typography.bodyMedium)
-                        Text(
-                            (if (sabahMi(o.zaman)) "Sabah · " else "Akşam · ") + f.format(Date(o.zaman)),
-                            style = MaterialTheme.typography.bodySmall
-                        )
-                        if (o.aciklama.isNotBlank()) {
-                            Text(o.aciklama, style = MaterialTheme.typography.bodySmall)
-                        }
-                    }
-                    IconButton(onClick = { silinecek = o }) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Sil")
-                    }
-                }
-            }
-        }
-    }
-
-    silinecek?.let { o ->
-        AlertDialog(
-            onDismissRequest = { silinecek = null },
-            title = { Text("Ölçüm silinsin mi?") },
-            text = { Text("${o.buyuk}/${o.kucuk} – ${f.format(Date(o.zaman))}") },
-            confirmButton = { TextButton(onClick = { onSil(o); silinecek = null }) { Text("Sil") } },
-            dismissButton = { TextButton(onClick = { silinecek = null }) { Text("Vazgeç") } }
-        )
-    }
-}
-
-// ---------- Grafik ----------
-
-@Composable
-fun Lejant(renk: Color, ad: String) {
-    Row(verticalAlignment = Alignment.CenterVertically) {
-        Box(Modifier.size(12.dp).background(renk, CircleShape))
-        Spacer(Modifier.width(6.dp))
-        Text(ad, style = MaterialTheme.typography.bodyMedium)
-    }
-}
-
-@Composable
-fun GrafikEkrani(olcumler: List<Olcum>) {
-    val veri = olcumler.take(30).reversed()
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Son ${veri.size} ölçüm", style = MaterialTheme.typography.titleMedium)
-        if (veri.size < 2) {
-            Text("Grafik için en az 2 ölçüm gerekli.")
-            return@Column
-        }
-        Row {
-            Lejant(KIRMIZI, "Büyük")
-            Spacer(Modifier.width(20.dp))
-            Lejant(MAVI, "Küçük")
-        }
-        Canvas(Modifier.fillMaxWidth().height(320.dp)) {
-            val minY = 40f
-            val maxY = (veri.maxOf { it.buyuk }.coerceAtLeast(160) + 10).toFloat()
-            fun y(v: Int) = size.height * (1f - (v - minY) / (maxY - minY))
-            fun x(i: Int) = size.width * i / (veri.size - 1)
-
-            val kesik = PathEffect.dashPathEffect(floatArrayOf(14f, 12f))
-            for (ref in listOf(140, 90)) {
-                drawLine(Color.Gray, Offset(0f, y(ref)), Offset(size.width, y(ref)), strokeWidth = 2f, pathEffect = kesik)
-            }
-
-            fun cizgi(degerler: List<Int>, renk: Color) {
-                val p = Path()
-                degerler.forEachIndexed { i, v ->
-                    if (i == 0) p.moveTo(x(i), y(v)) else p.lineTo(x(i), y(v))
-                }
-                drawPath(p, renk, style = Stroke(width = 5f))
-                degerler.forEachIndexed { i, v -> drawCircle(renk, 7f, Offset(x(i), y(v))) }
-            }
-            cizgi(veri.map { it.buyuk }, KIRMIZI)
-            cizgi(veri.map { it.kucuk }, MAVI)
-        }
-        Text(
-            "Kesikli çizgiler 140 ve 90 mmHg sınırlarını gösterir.",
-            style = MaterialTheme.typography.bodySmall
-        )
-    }
-}
-
-// ---------- Hatırlatma ayarları ----------
-
-@Composable
-fun HatirlatmaSatiri(slot: Int, ad: String) {
-    val ctx = LocalContext.current
-    var ayar by remember { mutableStateOf(Hatirlatici.oku(ctx, slot)) }
-    Card(Modifier.fillMaxWidth()) {
-        Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Column(Modifier.weight(1f)) {
-                Text(ad, style = MaterialTheme.typography.titleMedium)
-                TextButton(onClick = {
-                    TimePickerDialog(ctx, { _, h, m ->
-                        ayar = ayar.copy(saat = h, dakika = m)
-                        Hatirlatici.kaydet(ctx, slot, ayar)
-                    }, ayar.saat, ayar.dakika, true).show()
-                }) {
-                    Text(
-                        String.format(TR, "%02d:%02d", ayar.saat, ayar.dakika),
-                        style = MaterialTheme.typography.headlineMedium
-                    )
-                }
-            }
-            Switch(checked = ayar.aktif, onCheckedChange = {
-                ayar = ayar.copy(aktif = it)
-                Hatirlatici.kaydet(ctx, slot, ayar)
-            })
-        }
-    }
-}
-
-@Composable
-fun AyarEkrani() {
-    val ctx = LocalContext.current
-    Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        HatirlatmaSatiri(0, "Sabah hatırlatması")
-        HatirlatmaSatiri(1, "Akşam hatırlatması")
-        Text(
-            "Saate dokunarak değiştirebilirsin. Bildirime dokununca ölçüm ekleme ekranı açılır.",
-            style = MaterialTheme.typography.bodyMedium
-        )
-        if (Build.VERSION.SDK_INT >= 31 && !Hatirlatici.tamZamanliIzinVar(ctx)) {
-            Text(
-                "Bildirimlerin tam saatinde gelmesi için \"Alarmlar ve hatırlatıcılar\" iznini aç.",
-                color = KIRMIZI
-            )
-            Button(onClick = {
-                ctx.startActivity(
-                    Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:" + ctx.packageName))
+                1 -> IlaclarEkrani(
+                    ilaclar, dozlar, simdi,
+                    onDuzenle = { duzenlenen = it; ilacDialogu = true },
+                    onSil = { db.ilacSil(it); ilacDegisti() }
                 )
-            }) { Text("İzni aç") }
+                2 -> TansiyonEkrani(olcumler, onSil = { db.sil(it.id); surum++ })
+                else -> AyarEkrani(tema, onVeriDegisti = { surum++; IlacHatirlatici.planla(ctx) })
+            }
         }
-        Button(onClick = {
-            ctx.startActivity(
-                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
-                    .putExtra(Settings.EXTRA_APP_PACKAGE, ctx.packageName)
-            )
-        }) { Text("Bildirim ayarlarını aç") }
+
+        if (olcumDialogu.value) {
+            EkleDialog(onKapat = { olcumDialogu.value = false }) { zaman, b, k, n, a ->
+                db.ekle(zaman, b, k, n, a)
+                surum++
+                olcumDialogu.value = false
+            }
+        }
+
+        if (ilacDialogu) {
+            IlacDialog(
+                ilac = duzenlenen,
+                onKapat = { ilacDialogu = false }
+            ) { ad, adet, saatler, aciklama ->
+                db.ilacKaydet(duzenlenen?.id, ad, adet, saatler, aciklama)
+                ilacDialogu = false
+                ilacDegisti()
+            }
+        }
     }
 }
