@@ -126,5 +126,6 @@ class ReminderReceiver : BroadcastReceiver() {
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         Hatirlatici.hepsiniPlanla(context)
+        IlacHatirlatici.planla(context)
     }
 }
