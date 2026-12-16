@@ -1,5 +1,6 @@
 package com.efe.tansiyon
 
+import android.app.DatePickerDialog
 import android.app.TimePickerDialog
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -26,6 +27,8 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.KeyboardArrowLeft
+import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -55,6 +58,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import java.text.SimpleDateFormat
+import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.time.format.TextStyle
@@ -81,52 +85,100 @@ private fun durumMetni(d: Doz, durum: DozDurum): Pair<String, Color> = when (dur
 // ---------- Bugün ----------
 
 @Composable
+private fun GunSecici(gun: LocalDate, bugun: LocalDate, onGun: (LocalDate) -> Unit) {
+    val ctx = LocalContext.current
+    val fark = java.time.temporal.ChronoUnit.DAYS.between(gun, bugun)
+    Card(Modifier.fillMaxWidth()) {
+        Row(Modifier.padding(4.dp), verticalAlignment = Alignment.CenterVertically) {
+            IconButton(onClick = { onGun(gun.minusDays(1)) }) {
+                Icon(Icons.Filled.KeyboardArrowLeft, contentDescription = "Önceki gün")
+            }
+            Column(
+                Modifier.weight(1f).clickable {
+                    DatePickerDialog(ctx, { _, y, m, d -> onGun(LocalDate.of(y, m + 1, d)) },
+                        gun.year, gun.monthValue - 1, gun.dayOfMonth).apply {
+                        datePicker.maxDate = System.currentTimeMillis()
+                    }.show()
+                }.padding(vertical = 4.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    when (fark) { 0L -> "Bugün"; 1L -> "Dün"; else -> "$fark gün önce" },
+                    style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold
+                )
+                Text(
+                    gun.format(DateTimeFormatter.ofPattern("d MMMM yyyy EEEE", TR)),
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
+            IconButton(onClick = { onGun(gun.plusDays(1)) }, enabled = gun.isBefore(bugun)) {
+                Icon(Icons.Filled.KeyboardArrowRight, contentDescription = "Sonraki gün")
+            }
+        }
+        if (gun != bugun) {
+            TextButton(onClick = { onGun(bugun) }, modifier = Modifier.align(Alignment.CenterHorizontally)) {
+                Text("Bugüne dön")
+            }
+        }
+    }
+}
+
+@Composable
 fun BugunEkrani(
     ilaclar: List<Ilac>,
     kayitlar: List<DozKaydi>,
     simdi: LocalDateTime,
+    gun: LocalDate,
+    onGun: (LocalDate) -> Unit,
     onDegistir: (Doz) -> Unit,
     onSlotAlindi: (Int) -> Unit,
     onIlacEkle: () -> Unit
 ) {
-    val tarih = simdi.toLocalDate()
-    val dozlar = IlacPlani.gunDozlari(ilaclar, kayitlar, tarih)
-
-    if (dozlar.isEmpty()) {
-        Column(
-            Modifier.fillMaxSize().padding(32.dp),
-            verticalArrangement = Arrangement.Center,
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            val aktifVar = ilaclar.any { it.bitis == null }
-            Text("Bugün için ilaç yok", style = MaterialTheme.typography.titleLarge)
-            Spacer(Modifier.height(8.dp))
-            Text(
-                if (aktifVar) "Bugün içilecek ilacın yok. Haftalık ilaçların kendi günlerinde burada görünür."
-                else "İlaçlarını ekle; saati gelince bildirim gelsin, burada da hangilerini aldığını gör.",
-                textAlign = TextAlign.Center
-            )
-            Spacer(Modifier.height(16.dp))
-            if (!aktifVar) Button(onClick = onIlacEkle) { Text("İlaç ekle") }
-        }
-        return
-    }
-
+    val bugun = simdi.toLocalDate()
+    val bugunMu = gun == bugun
+    // Geçmiş günde tüm saatler geçmiş sayılır
+    val bakis = if (bugunMu) simdi else gun.atTime(23, 59)
+    val dozlar = IlacPlani.gunDozlari(ilaclar, kayitlar, gun)
     val alinan = dozlar.count { it.alindi }
-    val eksikler = dozlar.filter { IlacPlani.durum(it, simdi) == DozDurum.KACIRILDI }
-    val sirada = dozlar.filter { !it.alindi && IlacPlani.durum(it, simdi) != DozDurum.KACIRILDI }
+    val eksikler = dozlar.filter { IlacPlani.durum(it, bakis) == DozDurum.KACIRILDI }
+    val sirada = dozlar.filter { !it.alindi && IlacPlani.durum(it, bakis) != DozDurum.KACIRILDI }
         .groupBy { it.dakika }.entries.firstOrNull()
     val gruplar = dozlar.groupBy { it.dakika }.toList()
-    val baslikTarih = tarih.format(DateTimeFormatter.ofPattern("d MMMM EEEE", TR))
+    val aktifVar = ilaclar.any { it.bitis == null }
 
     LazyColumn(
         contentPadding = PaddingValues(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        item { GunSecici(gun, bugun, onGun) }
+
+        if (dozlar.isEmpty()) {
+            item {
+                Column(
+                    Modifier.fillMaxWidth().padding(24.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Text(
+                        if (bugunMu) "Bugün için ilaç yok" else "Bu gün için ilaç yok",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        if (aktifVar) "Bu gün içilecek ilaç yok. Haftalık ilaçlar kendi günlerinde görünür."
+                        else "İlaçlarını ekle; saati gelince bildirim gelsin, burada da hangilerini aldığını gör.",
+                        textAlign = TextAlign.Center
+                    )
+                    Spacer(Modifier.height(16.dp))
+                    if (!aktifVar) Button(onClick = onIlacEkle) { Text("İlaç ekle") }
+                }
+            }
+            if (bugunMu) item { HaftaNotu(ilaclar, kayitlar, simdi, gun, onGun) }
+            return@LazyColumn
+        }
+
         item {
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text(baslikTarih, style = MaterialTheme.typography.bodyMedium)
                     Text(
                         "$alinan / ${dozlar.size} doz alındı",
                         style = MaterialTheme.typography.headlineSmall,
@@ -140,7 +192,9 @@ fun BugunEkrani(
                     Spacer(Modifier.height(8.dp))
                     Text(
                         when {
-                            alinan == dozlar.size -> "Bugünkü tüm ilaçlarını aldın. 👏"
+                            alinan == dozlar.size && bugunMu -> "Bugünkü tüm ilaçlarını aldın. 👏"
+                            alinan == dozlar.size -> "Bu günün tüm ilaçları alınmış. ✓"
+                            !bugunMu -> "Geçmiş gün: aldığın ilaçları aşağıdan işaretleyerek düzeltebilirsin."
                             sirada != null -> "Sıradaki: ${dkMetin(sirada.key)} – " +
                                 sirada.value.joinToString(", ") { it.ilac.ad }
                             else -> "Bugün için bekleyen ilaç kalmadı."
@@ -168,18 +222,24 @@ fun BugunEkrani(
                             Text("${dkMetin(it.dakika)} · ${it.ilac.ad} (${it.ilac.adet} adet)")
                         }
                         Text(
-                            "Aldıysan aşağıdan işaretleyebilirsin.",
+                            "Aldıysan aşağıdan tek tek işaretleyebilirsin.",
                             style = MaterialTheme.typography.bodySmall
                         )
+                        if (!bugunMu) {
+                            Spacer(Modifier.height(8.dp))
+                            OutlinedButton(onClick = {
+                                eksikler.map { it.dakika }.distinct().forEach(onSlotAlindi)
+                            }) { Text("Hepsini aldım olarak düzelt") }
+                        }
                     }
                 }
             }
         }
 
-        item { HaftaNotu(ilaclar, kayitlar, simdi) }
+        item { HaftaNotu(ilaclar, kayitlar, simdi, gun, onGun) }
 
         items(gruplar, key = { it.first }) { (dk, liste) ->
-            SlotKarti(dk, liste, simdi, onDegistir, onSlotAlindi)
+            SlotKarti(dk, liste, bakis, onDegistir, onSlotAlindi)
         }
     }
 }
@@ -232,7 +292,13 @@ private fun SlotKarti(
 // ---------- Haftalık not ----------
 
 @Composable
-fun HaftaNotu(ilaclar: List<Ilac>, kayitlar: List<DozKaydi>, simdi: LocalDateTime) {
+fun HaftaNotu(
+    ilaclar: List<Ilac>,
+    kayitlar: List<DozKaydi>,
+    simdi: LocalDateTime,
+    seciliGun: LocalDate? = null,
+    onGunSec: ((LocalDate) -> Unit)? = null
+) {
     val hafta = IlacPlani.haftalik(ilaclar, kayitlar, simdi)
     if (hafta.all { it.toplam == 0 }) return
     val kacanGun = hafta.count { it.kacirilan > 0 }
@@ -257,7 +323,17 @@ fun HaftaNotu(ilaclar: List<Ilac>, kayitlar: List<DozKaydi>, simdi: LocalDateTim
                         g.beklenen == 0 && g.alinan == 0 -> null
                         else -> YESIL.copy(alpha = 0.5f)
                     }
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Column(
+                        Modifier
+                            .then(if (onGunSec != null) Modifier.clickable { onGunSec(g.tarih) } else Modifier)
+                            .then(
+                                if (g.tarih == seciliGun)
+                                    Modifier.border(2.dp, MaterialTheme.colorScheme.primary, MaterialTheme.shapes.small)
+                                else Modifier
+                            )
+                            .padding(3.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
                         Box(
                             Modifier.size(28.dp)
                                 .then(
@@ -296,6 +372,12 @@ fun HaftaNotu(ilaclar: List<Ilac>, kayitlar: List<DozKaydi>, simdi: LocalDateTim
                     style = MaterialTheme.typography.bodySmall
                 )
             }
+            if (onGunSec != null) {
+                Text(
+                    "Bir güne dokunarak o günü açabilir, aldığın ama işaretlemediğin ilaçları düzeltebilirsin.",
+                    style = MaterialTheme.typography.bodySmall
+                )
+            }
             Text(
                 "Saatinden ${IlacPlani.TOLERANS_DK} dakika sonra hâlâ alınmamış doz \"kaçırıldı\" sayılır.",
                 style = MaterialTheme.typography.bodySmall,
@@ -312,6 +394,7 @@ fun IlaclarEkrani(
     ilaclar: List<Ilac>,
     kayitlar: List<DozKaydi>,
     simdi: LocalDateTime,
+    onGunSec: (LocalDate) -> Unit,
     onDuzenle: (Ilac) -> Unit,
     onSil: (Ilac) -> Unit
 ) {
@@ -322,7 +405,7 @@ fun IlaclarEkrani(
         contentPadding = PaddingValues(start = 16.dp, top = 16.dp, end = 16.dp, bottom = 88.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        item { HaftaNotu(ilaclar, kayitlar, simdi) }
+        item { HaftaNotu(ilaclar, kayitlar, simdi, null, onGunSec) }
 
         if (aktif.isEmpty()) {
             item {

@@ -11,8 +11,8 @@ android {
         applicationId = "com.efe.tansiyon"
         minSdk = 26
         targetSdk = 34
-        versionCode = 4
-        versionName = "2.2"
+        versionCode = 5
+        versionName = "2.3"
     }
     // Her derleme aynı anahtarla imzalansın: güncellemeler eskisinin üstüne kurulur,
     // Google girişi (Drive) bu anahtarın SHA-1 parmak izine bağlıdır.

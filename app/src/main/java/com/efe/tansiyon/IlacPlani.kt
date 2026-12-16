@@ -40,6 +40,14 @@ object IlacPlani {
             .sortedWith(compareBy<Doz>({ it.dakika }, { it.ilac.ad.lowercase(TR) }))
     }
 
+    /**
+     * Geçmiş bir gün sonradan "alındı" diye düzeltilirse alınma zamanı olarak dozun kendi saati yazılır;
+     * bugün işaretlenirse şimdiki zaman.
+     */
+    fun alinmaZamani(tarih: LocalDate, dakika: Int): Long =
+        if (tarih == LocalDate.now()) System.currentTimeMillis()
+        else tarih.atTime(dakika / 60, dakika % 60).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
     fun durum(d: Doz, simdi: LocalDateTime): DozDurum {
         if (d.alindi) return DozDurum.ALINDI
         val zaman = d.tarih.atTime(d.dakika / 60, d.dakika % 60)

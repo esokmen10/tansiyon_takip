@@ -153,8 +153,12 @@ fun Uygulama(
     val bugun = simdi.toLocalDate()
     val olcumler = remember(surum, yenile.intValue) { db.hepsi() }
     val ilaclar = remember(surum, yenile.intValue) { db.ilaclar() }
-    val dozlar = remember(surum, yenile.intValue, bugun) {
-        db.dozlar(bugun.minusDays(13).toString(), bugun.toString())
+    // Bugün sekmesinde gösterilen gün (geçmiş günler düzeltilebilsin diye)
+    var gun by remember { mutableStateOf(bugun) }
+    if (gun.isAfter(bugun)) gun = bugun
+    val dozlar = remember(surum, yenile.intValue, bugun, gun) {
+        val bas = minOf(gun.minusDays(7), bugun.minusDays(13))
+        db.dozlar(bas.toString(), bugun.toString())
     }
 
     var ilacDialogu by remember { mutableStateOf(false) }
@@ -188,7 +192,11 @@ fun Uygulama(
                 basliklar.forEachIndexed { i, ad ->
                     NavigationBarItem(
                         selected = sekme.intValue == i,
-                        onClick = { sekme.intValue = i },
+                        onClick = {
+                            // Bugün sekmesine dokununca hep bugüne dön
+                            if (i == 0 && sekme.intValue == 0) gun = bugun
+                            sekme.intValue = i
+                        },
                         icon = { Icon(ikonlar[i], contentDescription = null) },
                         label = { Text(ad) }
                     )
@@ -209,22 +217,24 @@ fun Uygulama(
         Box(Modifier.padding(pad)) {
             when (sekme.intValue) {
                 0 -> BugunEkrani(
-                    ilaclar, dozlar, simdi,
+                    ilaclar, dozlar, simdi, gun,
+                    onGun = { gun = it },
                     onDegistir = { d ->
                         val ts = d.tarih.toString()
                         if (d.alindi) db.dozGeriAl(d.ilac.id, ts, d.dakika)
-                        else db.dozAlindi(d.ilac.id, ts, d.dakika)
+                        else db.dozAlindi(d.ilac.id, ts, d.dakika, IlacPlani.alinmaZamani(d.tarih, d.dakika))
                         IlacHatirlatici.slotTamamsaBildirimiKaldir(ctx, ts, d.dakika)
                         surum++
                     },
                     onSlotAlindi = { dk ->
-                        IlacHatirlatici.slotuAlindiIsaretle(ctx, bugun.toString(), dk)
+                        IlacHatirlatici.slotuAlindiIsaretle(ctx, gun.toString(), dk, IlacPlani.alinmaZamani(gun, dk))
                         surum++
                     },
                     onIlacEkle = { sekme.intValue = 1; duzenlenen = null; ilacDialogu = true }
                 )
                 1 -> IlaclarEkrani(
                     ilaclar, dozlar, simdi,
+                    onGunSec = { gun = it; sekme.intValue = 0 },
                     onDuzenle = { duzenlenen = it; ilacDialogu = true },
                     onSil = { db.ilacSil(it); ilacDegisti() }
                 )
