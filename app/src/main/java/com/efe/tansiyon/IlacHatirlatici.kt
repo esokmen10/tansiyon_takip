@@ -129,9 +129,9 @@ object IlacHatirlatici {
         if (izinli) NotificationManagerCompat.from(c).notify(bildirimId(dakika), bildirim)
     }
 
-    fun slotuAlindiIsaretle(c: Context, tarih: String, dakika: Int) {
+    fun slotuAlindiIsaretle(c: Context, tarih: String, dakika: Int, zaman: Long = System.currentTimeMillis()) {
         val db = Db(c)
-        slotIlaclari(c, tarih, dakika).first.forEach { db.dozAlindi(it.id, tarih, dakika) }
+        slotIlaclari(c, tarih, dakika).first.forEach { db.dozAlindi(it.id, tarih, dakika, zaman) }
         NotificationManagerCompat.from(c).cancel(bildirimId(dakika))
     }
 

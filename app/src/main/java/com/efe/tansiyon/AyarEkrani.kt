@@ -291,6 +291,15 @@ private data class SurumNotu(val surum: String, val tarih: String, val baslik: S
 
 private val SURUM_NOTLARI = listOf(
     SurumNotu(
+        "2.3", "Aralık 2026", "Geçmiş günleri düzeltme",
+        listOf(
+            "Bugün ekranının üstündeki oklarla ya da tarihe dokunarak önceki günlere gidebiliyorsun. Aldığın ama işaretlemeyi unuttuğun ilaçları orada \"alındı\" yapabiliyorsun.",
+            "Haftalık özetteki günlere dokununca o gün açılıyor; kırmızı günleri doğrudan düzeltebiliyorsun.",
+            "Geçmiş bir günde \"Hepsini aldım olarak düzelt\" butonu o günün tüm eksiklerini bir kerede kapatıyor.",
+            "Düzelttiğin günler haftalık \"kaçırdın\" sayısından hemen düşüyor ve Drive yedeğine de yansıyor."
+        )
+    ),
+    SurumNotu(
         "2.2", "Aralık 2026", "Haftalık ilaçlar",
         listOf(
             "İlaç eklerken sıklık seçebiliyorsun: \"Her gün\" ya da \"Haftanın belirli günleri\". Haftada 1 içilen ilaç için tek gün seçmen yeterli (örn. her Pazar).",

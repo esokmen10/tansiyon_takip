@@ -194,12 +194,12 @@ class Db(context: Context) :
         degisti()
     }
 
-    fun dozAlindi(ilacId: Long, tarih: String, dakika: Int) {
+    fun dozAlindi(ilacId: Long, tarih: String, dakika: Int, zaman: Long = System.currentTimeMillis()) {
         val v = ContentValues().apply {
             put("ilac_id", ilacId)
             put("tarih", tarih)
             put("dakika", dakika)
-            put("zaman", System.currentTimeMillis())
+            put("zaman", zaman)
         }
         writableDatabase.insertWithOnConflict("doz", null, v, SQLiteDatabase.CONFLICT_IGNORE)
         degisti()
